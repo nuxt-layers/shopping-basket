@@ -1,0 +1,370 @@
+{
+  "schemaVersion": "1",
+  "name": "@nuxt-layers/shopping-basket",
+  "version": "0.0.0",
+  "classification": "domain",
+  "status": "target-contract",
+  "provides": [
+    {
+      "capability": "ShoppingBasket",
+      "contractVersion": "1",
+      "interfaces": [
+        "basket-lifecycle",
+        "basket-line",
+        "guest-claim",
+        "basket-merge",
+        "checkout-preparation",
+        "basket-conversion",
+        "basket-disposition",
+        "basket-report-source",
+        "basket-events",
+        "basket-jobs",
+        "basket-settings",
+        "basket-http",
+        "basket-errors",
+        "basket-presentation",
+        "help-resources",
+        "internationalisation-resources"
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "capability": "Authentication",
+      "contractVersion": "^2",
+      "optional": false,
+      "interfaces": [
+        "authentication-assertion"
+      ],
+      "purpose": "Trusted account and workload assurance, supplied through the host's caller."
+    },
+    {
+      "capability": "Authorisation",
+      "contractVersion": "^5",
+      "optional": false,
+      "interfaces": [
+        "access-decision"
+      ],
+      "purpose": "Resource and action decisions."
+    },
+    {
+      "capability": "Identity",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "standing-query"
+      ],
+      "purpose": "Current account standing and personal ownership scope."
+    },
+    {
+      "capability": "Clock",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "current-time",
+        "temporal-arithmetic",
+        "temporal-validation"
+      ],
+      "purpose": "Activity, expiry, retention and receipt time."
+    },
+    {
+      "capability": "UUIDGenerator",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "generate-uuid"
+      ],
+      "purpose": "Owned stable identities."
+    },
+    {
+      "capability": "Cryptographic",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "content-digests",
+        "cryptographic-profiles"
+      ],
+      "purpose": "Guest proof verifiers and command digests."
+    },
+    {
+      "capability": "ErrorNormalisation",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "normalise-error"
+      ],
+      "purpose": "Safe projection of source errors."
+    },
+    {
+      "capability": "Audit",
+      "contractVersion": "^1",
+      "optional": false,
+      "interfaces": [
+        "evidence-intake"
+      ],
+      "purpose": "Mandatory evidence custody for sensitive operations."
+    },
+    {
+      "capability": "Product",
+      "contractVersion": null,
+      "contractStatus": "unpublished",
+      "optional": false,
+      "interfaces": [
+        "product-query",
+        "variant-configuration"
+      ],
+      "purpose": "Validation of new lines and preparation."
+    },
+    {
+      "capability": "Marketplace",
+      "contractVersion": null,
+      "contractStatus": "unpublished",
+      "optional": true,
+      "interfaces": [
+        "listing-decision",
+        "seller-participation"
+      ],
+      "purpose": "Marketplace channels."
+    },
+    {
+      "capability": "Pricing",
+      "contractVersion": null,
+      "contractStatus": "unpublished",
+      "optional": true,
+      "interfaces": [
+        "quote"
+      ],
+      "purpose": "Amounts and priced preparation."
+    },
+    {
+      "capability": "Inventory",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "stock-position"
+      ],
+      "purpose": "Stock-qualified preparation."
+    },
+    {
+      "capability": "Booking",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "availability"
+      ],
+      "purpose": "Capacity-qualified preparation."
+    },
+    {
+      "capability": "Configuration",
+      "contractVersion": "^2",
+      "optional": true,
+      "interfaces": [
+        "effective-settings"
+      ],
+      "purpose": "Centrally governed settings."
+    },
+    {
+      "capability": "Privacy",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "retention-coordination",
+        "disclosure-constraint"
+      ],
+      "purpose": "Rights, retention and disclosure decisions behind the policy port."
+    },
+    {
+      "capability": "LegalCompliance",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "qualified-constraint"
+      ],
+      "purpose": "Legal restrictions and holds behind the policy port."
+    },
+    {
+      "capability": "Scheduler",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "schedule-registration"
+      ],
+      "purpose": "Unattended maintenance."
+    },
+    {
+      "capability": "MessageQueue",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "message-handoff"
+      ],
+      "purpose": "Distributed event delivery."
+    },
+    {
+      "capability": "Logging",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "diagnostic-intake"
+      ],
+      "purpose": "Diagnostics."
+    },
+    {
+      "capability": "Observability",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "signal-intake"
+      ],
+      "purpose": "Telemetry."
+    },
+    {
+      "capability": "Integrations",
+      "contractVersion": null,
+      "contractStatus": "unpublished",
+      "optional": true,
+      "interfaces": [
+        "provider-operation"
+      ],
+      "purpose": "Mapped external exchange through the public commands."
+    },
+    {
+      "capability": "SemanticPresentationTheme",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "effective-theme"
+      ],
+      "purpose": "Optional screens."
+    },
+    {
+      "capability": "UI",
+      "contractVersion": "^1",
+      "optional": true,
+      "interfaces": [
+        "component-library"
+      ],
+      "purpose": "Optional screens."
+    },
+    {
+      "capability": "Caching",
+      "contractVersion": null,
+      "contractStatus": "unpublished",
+      "optional": true,
+      "interfaces": [
+        "cache-read",
+        "cache-write"
+      ],
+      "purpose": "Approved public product projections only."
+    },
+    {
+      "capability": "Checkout",
+      "contractVersion": null,
+      "contractStatus": "unpublished",
+      "optional": true,
+      "interfaces": [
+        "attempt-reconciliation"
+      ],
+      "purpose": "Attempt status lookup without a reciprocal call."
+    }
+  ],
+  "publicExports": [
+    ".",
+    "./contracts",
+    "./errors",
+    "./testing",
+    "./nuxt"
+  ],
+  "ports": [
+    {
+      "port": "resolveChannel",
+      "optional": false,
+      "purpose": "Host sales channels"
+    },
+    {
+      "port": "resolveContext",
+      "optional": true,
+      "purpose": "HTTP adapter only: trusted caller, channel and correlation"
+    },
+    {
+      "port": "access",
+      "optional": false,
+      "purpose": "Authorisation decisions"
+    },
+    {
+      "port": "policy",
+      "optional": false,
+      "purpose": "Rights, holds and retention decisions"
+    },
+    {
+      "port": "audit",
+      "optional": false,
+      "purpose": "Evidence custody"
+    },
+    {
+      "port": "cryptography",
+      "optional": false,
+      "purpose": "Digest generation and verification"
+    },
+    {
+      "port": "product",
+      "optional": false,
+      "purpose": "Selection validation"
+    },
+    {
+      "port": "marketplace",
+      "optional": true,
+      "purpose": "Listing and seller status"
+    },
+    {
+      "port": "pricing",
+      "optional": true,
+      "purpose": "Quoted amounts"
+    },
+    {
+      "port": "inventory",
+      "optional": true,
+      "purpose": "Stock availability"
+    },
+    {
+      "port": "booking",
+      "optional": true,
+      "purpose": "Capacity availability"
+    },
+    {
+      "port": "checkout",
+      "optional": true,
+      "purpose": "Attempt status lookup"
+    },
+    {
+      "port": "clock",
+      "optional": true,
+      "purpose": "Current instant"
+    },
+    {
+      "port": "settings",
+      "optional": true,
+      "purpose": "Effective settings"
+    },
+    {
+      "port": "events",
+      "optional": true,
+      "purpose": "Distributed event handoff"
+    },
+    {
+      "port": "diagnostics",
+      "optional": true,
+      "purpose": "Diagnostic intake"
+    },
+    {
+      "port": "cache",
+      "optional": true,
+      "purpose": "Public product projections"
+    }
+  ],
+  "integration": {
+    "composition": "one createShoppingBasket call, or extend the Nuxt layer once, within 50 host lines",
+    "database": "host passes a pg-compatible pool; Basket owns schema shopping_basket",
+    "consumers": "call the published operations or HTTP routes; never read owned tables"
+  }
+}

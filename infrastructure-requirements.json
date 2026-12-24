@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "artefact": "shopping-basket",
+  "requirements": [
+    {
+      "id": "application-postgresql",
+      "kind": "database",
+      "port": "database",
+      "contract": "CONTRACT.md",
+      "compatibility": "PostgreSQL 18; pg-compatible pool; owner-scoped schema `shopping_basket` with separate migration and runtime roles; durable logged tables; encrypted backup with recovery point at most 15 minutes and recovery time at most 4 hours",
+      "optional": false,
+      "failureBehavior": "Refuse affected operations with PERSISTENCE_UNAVAILABLE and report not ready; never fall back to memory, files or a cache."
+    },
+    {
+      "id": "trusted-time",
+      "kind": "trusted-time",
+      "port": "clock",
+      "contract": "CONTRACT.md",
+      "compatibility": "UTC instants from the host's synchronised clock",
+      "optional": false,
+      "failureBehavior": "Refuse time-dependent operations with TIME_UNAVAILABLE; never restore an expired or revoked proof after a backward clock step."
+    },
+    {
+      "id": "https-ingress",
+      "kind": "https-ingress",
+      "port": "resolveContext",
+      "contract": "CONTRACT.md",
+      "compatibility": "TLS origin able to carry Secure HttpOnly SameSite cookies and same-origin checks",
+      "optional": true,
+      "failureBehavior": "Refuse guest proof issue and HTTP mutations over an insecure or foreign origin.",
+      "absenceBehavior": "Headless server consumers use the typed operations; no HTTP adapter or browser screens."
+    }
+  ]
+}

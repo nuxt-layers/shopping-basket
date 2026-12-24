@@ -43,7 +43,7 @@ export type ShoppingBasketOptions = {
   installationId: Id; database: import('pg').Pool
   resolveChannel(channelId: Id): Promise<Channel | null>
   access: AccessPort; policy: PolicyPort; audit: AuditPort
-  cryptography: { generateDigest: Function; verifyDigest: Function; policy: object; authority: object } // shapes of the Cryptographic contract
+  cryptography: DigestPort
   product: ProductPort; marketplace?: MarketplacePort; pricing?: PricingPort
   inventory?: AvailabilityPort; booking?: AvailabilityPort; checkout?: CheckoutLookupPort
   clock?: { now(): string }; settings?: Partial<Record<string, unknown>> | SettingsPort
@@ -117,7 +117,7 @@ No account-specific, proof, access or checkout fact is ever cached across caller
 | `access` | Yes | `AccessPort`, bound to Authorisation; fails closed |
 | `policy` | Yes | `PolicyPort`, bound to Privacy and Legal Compliance decisions |
 | `audit` | Yes | `AuditPort`, bound to Audit intake |
-| `cryptography` | Yes | `generateDigest` and `verifyDigest` of the Cryptographic contract (profile `sha256-v1`), with the host's policy and authority |
+| `cryptography` | Yes | `DigestPort`, bound to Cryptographic with the host's policy and authority |
 | `product` | Yes | `ProductPort` |
 | `marketplace`, `pricing`, `inventory`, `booking` | Per mode | Source ports; required when the mode or the line needs them |
 | `checkout` | No | Attempt-reconciliation lookup only |
@@ -197,6 +197,12 @@ export type BasketResource = {
   facts: { channelId?: Id; holderKind?: 'guest' | 'account'; sellerId?: Id }
   publicEligible: boolean
 }
+
+export interface DigestPort {              // Cryptographic profile sha256-v1
+  generate(bytes: Uint8Array, context: DigestContext): Promise<{ digest: string } | { status: 'unavailable' }>
+  verify(bytes: Uint8Array, digest: string, context: DigestContext): Promise<'match' | 'mismatch' | 'unavailable'>
+}
+export type DigestContext = { scope: Scope; purpose: 'guest-proof' | 'command'; resourceId: Uuid }
 
 export interface PolicyPort {
   decide(request: { scope: Scope; holderKind: 'guest' | 'account'; subjectId: Id | null
@@ -660,7 +666,18 @@ Operations, HTTP shapes, events, settings and error codes are versioned with com
 
 ## Test doubles and verification
 
-`createShoppingBasketDouble(options)` from `…/testing` implements `ShoppingBasket` in memory with the same types, validation, errors, permissions, lifecycle, idempotency, isolation and events. It takes a controllable clock and scripted source, access, policy and audit answers, including denial, outage, withdrawal, changed price, unknown and lost-response-after-commit. It refuses to start outside test configuration, keeps proofs in memory only as digests, and is never evidence of real-provider behaviour. Consumers must not write permissive stubs that accept what this contract refuses.
+```ts
+export function createShoppingBasketDouble(options: {
+  clock: { now(): string; advance(milliseconds: number): void }
+  channels: readonly Channel[]; settings?: Partial<Record<string, unknown>>
+  access?: AccessPort; policy?: PolicyPort; audit?: AuditPort
+  product?: ProductPort; marketplace?: MarketplacePort; pricing?: PricingPort
+  inventory?: AvailabilityPort; booking?: AvailabilityPort; checkout?: CheckoutLookupPort
+  loseResponseFor?: readonly OperationName[]   // commit, then fail with COMMIT_UNCERTAIN
+}): ShoppingBasket
+```
+
+Omitted sources are absent, and omitted access, policy and audit refuse. `createShoppingBasketDouble` from `…/testing` implements `ShoppingBasket` in memory with the same types, validation, errors, permissions, lifecycle, idempotency, isolation and events. It takes a controllable clock and scripted port answers, including denial, outage, withdrawal, changed price, unknown and lost-response-after-commit. It refuses to start outside test configuration, keeps proofs in memory only as digests, and is never evidence of real-provider behaviour. Consumers must not write permissive stubs that accept what this contract refuses.
 
 Acceptance, by gate: G3 uses this document alone with real providers and an independent non-Nuxt consumer; G4 verifies the composed host and real source journeys. Required outcomes: persistence across restart and devices, and one current basket under concurrency; lost create and rotation recovery without key-only access; exact quantities and limits; source withdrawal and outage without loss or false price; claim and merge including stale and concurrent cases; selective multi-seller preparation, partial, duplicate, out-of-order and conflicting receipts with no duplicate commitment; expiry and restore rules; revision, replay, atomic outbox, migration and database role isolation; tenant, channel, seller, account, guest and delegate isolation with indistinguishable missing and foreign IDs; export, aggregate suppression and evidence gates; workload targets and outage recovery; absent optional providers; composition within 50 lines; full screen journeys and accessibility.
 

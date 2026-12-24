@@ -273,7 +273,8 @@
     "./contracts",
     "./errors",
     "./testing",
-    "./nuxt"
+    "./nuxt",
+    "./nuxt/server"
   ],
   "ports": [
     {

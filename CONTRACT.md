@@ -34,7 +34,7 @@ Requires Node and packages as recorded in `toolchain.json`, and PostgreSQL 18. E
 | `…/contracts` | Types, runtime schemas and constants only; safe in browser code |
 | `…/errors` | Error Normalisation catalogue |
 | `…/testing` | `createShoppingBasketDouble` (test configuration only) |
-| `…/nuxt` | Optional Nuxt layer: HTTP adapter, screens, help, messages |
+| `…/nuxt`, `…/nuxt/server` | Optional Nuxt layer: HTTP adapter, screens, help, messages; its composition call |
 
 One composition call; wiring stays within 50 host lines.
 
@@ -51,12 +51,14 @@ export type ShoppingBasketOptions = {
 }
 export function createShoppingBasket(options: ShoppingBasketOptions): Promise<ShoppingBasket>
 export function migrateShoppingBasket(ownerPool: import('pg').Pool): Promise<void>
-export const permissionDefinitions: readonly object[]  // Authorisation PermissionDefinition, owner shopping-basket
-export const settingDefinitions: readonly object[]     // Configuration setting definitions
-export const auditDefinitions: readonly object[]       // Audit event definitions
-export const diagnosticDefinitions: readonly object[]  // Logging diagnostic definitions
-export const errorCatalogue: object                    // from …/errors, Error Normalisation Catalogue
+export const permissionDefinitions: readonly PermissionDeclaration[]
+export const settingDefinitions: readonly SettingDeclaration[]
+export const auditDefinitions: readonly AuditDeclaration[]
+export const diagnosticDefinitions: readonly DiagnosticDeclaration[]
+export const errorCatalogue: ErrorCatalogue            // from …/errors
 ```
+
+The declaration types are under *Declarations*.
 
 ```ts
 import { createShoppingBasket } from '@nuxt-layers/shopping-basket'
@@ -73,7 +75,17 @@ export const basket = await createShoppingBasket({
 })
 ```
 
-In Nuxt, the host extends `@nuxt-layers/shopping-basket/nuxt` and provides the same options plus `resolveContext(event)` from one server plugin-free composition file. `createShoppingBasket` rejects an invalid or incompatible composition without activating any operation. Schema migration is a separate owner-role step, `migrateShoppingBasket(ownerPool)`; nothing is destroyed or repaired automatically.
+In Nuxt, the host extends `@nuxt-layers/shopping-basket/nuxt` and calls `composeShoppingBasket` once in its server composition; the layer's routes and screens use that instance and refuse as unavailable without it.
+
+```ts
+// …/nuxt/server
+export type ScreenId = 'basket' | 'claim' | 'recovery' | 'privacy' | 'operations' | 'reconciliation' | 'settings'
+export function composeShoppingBasket(options: ShoppingBasketOptions & {
+  resolveContext(event: unknown): Promise<BasketContext>
+}): Promise<ShoppingBasket>
+// nuxt.config: shoppingBasket?: { presentation?: boolean; paths?: Partial<Record<ScreenId, string>> }
+```
+ `createShoppingBasket` rejects an invalid or incompatible composition without activating any operation. Schema migration is a separate owner-role step, `migrateShoppingBasket(ownerPool)`; nothing is destroyed or repaired automatically.
 
 ## Settings
 
@@ -274,6 +286,10 @@ export interface SettingsPort {
     Promise<{ values: Readonly<Record<string, unknown>>; revision: string }>
 }
 export interface DiagnosticPort { submit(diagnostic: BasketDiagnostic): void }
+export type BasketDiagnostic = {
+  code: `shopping-basket.${string}`; severity: 'info' | 'warn' | 'error' | 'fatal'; at: Instant; correlationId: Uuid
+  scope?: Scope; operation: OperationName; outcome: 'succeeded' | 'refused' | 'failed' | 'unknown'; latencyMs?: number
+}
 export interface CachePort {                 // never proof, access, checkout or personal data
   read(key: string): Promise<{ value: unknown; revision: string } | null>
   write(key: string, entry: { value: unknown; revision: string }, ttlSeconds: number): Promise<void>
@@ -376,16 +392,22 @@ export interface ShoppingBasket {
 
   readonly tasks: readonly { name: `shopping-basket.${MaintenanceKind}`; every: number; run(c: BasketContext): Promise<void> }[]
   readonly eventClaims: { verifyCommitted(eventId: Uuid): Promise<boolean>; checkpoint(eventId: Uuid, receiptRef: Id): Promise<void> }
-  readonly privacySource: object      // implements Privacy contract 1 SourceOwnerPort
-  readonly reportSource: object       // implements Reporting contract 1 ReportSource, aggregates only
+  readonly privacySource: import('@nuxt-layers/privacy').SourceOwnerPort   // used only when Privacy is composed
   close(): Promise<void>
 }
 type P<T> = Promise<Result<T>>
 export type MaintenanceKind = 'expiry' | 'reconciliation' | 'purge' | 'outbox'
-export type OperationName = Exclude<keyof ShoppingBasket, 'tasks' | 'eventClaims' | 'privacySource' | 'reportSource' | 'close'>
+export type OperationName = Exclude<keyof ShoppingBasket, 'tasks' | 'eventClaims' | 'privacySource' | 'close'>
 ```
 
-`privacySource` covers Basket's own records only and reports held, partial or unknown truthfully. `reportSource` serves exactly the data of `getReportSource`.
+`privacySource` implements Privacy's published source-owner port, a type-only import of that optional dependency; a consumer that does not compose Privacy never needs it. It acts for source owner `shopping-basket` with the same authority, holds and receipts as the operations above, over Basket's own records only:
+
+| Method | Basket behaviour |
+|---|---|
+| `coverage` | Reports the subject's baskets, lines, claim, preparation, conversion, proof and command records; names backups and other owners' data as omissions |
+| `request` | Accepts access, portability, erasure and restriction tasks for that subject; refuses other actions; idempotent by task and instruction revision |
+| `outcome` | Returns completed, held, partial or unknown per copy kind, never success without evidence |
+| `reconcile` | Cancels undispatched work or re-reads the recorded outcome; never repeats an effect |
 
 ### Views
 
@@ -483,6 +505,50 @@ export type Health = { status: 'ready' | 'degraded' | 'unavailable' | 'unknown'
 
 The export never contains a proof, diagnostic, another subject's data, payment data or a secret. Report windows are ≤366 days; cells below 10 distinct baskets are suppressed where identification is possible, and differencing is prevented.
 
+Listing limits are 1–100, default 50. An `updateLine` that changes nothing it names is `INVALID_REQUEST`.
+
+### Declarations
+
+Basket declares what it owns. An adapter completes each declaration with installation policy (retention, classification, policy references and effective dates) under the receiving provider's contract; it may tighten but never weaken a declared value.
+
+```ts
+export type PermissionDeclaration = {
+  owner: 'shopping-basket'; name: BasketPermission; description: string
+  risk: 'low' | 'medium'; effect: 'view' | 'change'; scopes: readonly ['tenant']
+  publicEligible: boolean; guestEligible: false; delegable: boolean; ownerDelegable: boolean
+  facts: { channelId?: 'string'; holderKind?: 'string'; sellerId?: 'string' }
+  revision: 1; status: 'active'
+}
+export type SettingDeclaration = {
+  key: `shopping-basket.${string}`; owner: 'shopping-basket'; version: 1
+  schema: { parse(value: unknown): unknown }; validate(input: { value: unknown }): Promise<boolean>
+  default: boolean | number | string; scopes: readonly ('platform' | 'tenant')[]
+  visibility: 'server'; sensitivity: 'organisational'; risk: 'low' | 'medium'
+}
+export type AuditDeclaration = {
+  type: AuditFact['type']; version: 1; risk: 'medium' | 'high'
+  captureTier: 'standard' | 'controlled' | 'critical'
+  allowedOutcomes: readonly AuditFact['outcome'][]; gatesEffect: boolean
+}
+export type DiagnosticDeclaration = {
+  code: BasketDiagnostic['code']; version: 1; severity: BasketDiagnostic['severity']
+}
+export type ErrorCatalogue = {
+  schemaVersion: 1; source: 'shopping-basket'; revision: 1
+  definitions: readonly { inputCode: ErrorCode; code: ErrorCode; category: BasketError['category']
+    messageKey: BasketError['messageKey']; retry: BasketError['retry']
+    severity: 'warning' | 'error' | 'critical' }[]
+}
+```
+
+- Permissions: names, risk, effect and public and delegation flags are in *Permissions*; `description` is the *Allows* text; `ownerDelegable` equals `delegable`.
+- Settings: one per row of *Settings*, with that default and range; all keys accept `platform` and `tenant`. Risk is `medium` for guest, marketplace, inactivity, retention, proof lifetime, external exchange and cache settings, otherwise `low`.
+- Audit: `claim`, `privileged-access`, `hold-change`, `policy-override` and `checkout-recovery` are `high` and `critical`; `disposition`, `restore` and `integrity-incident` are `high` and `controlled`; `access-denied` is `medium` and `standard`. All allow every outcome. `gatesEffect` is true for the `critical` types.
+- Diagnostics: the codes and severities under *Diagnostics and audit*.
+- Errors: the table under *Errors*. Severity is `warning` for invalid, unauthenticated, forbidden, not found, conflict and throttled, `error` for unavailable and internal, and `critical` for `INTEGRITY_FAILED`. Internal codes declare `unknown`; a `BasketError` narrows that to `no` only when no effect is established.
+
+Reports: groups are any of channel, seller, holder kind and UTC day; the source cutoff is at most 900 seconds behind `asOf`, otherwise coverage is `partial`.
+
 ### HTTP
 
 The optional adapter mounts once under `/api/shopping-basket/v1` and maps to the operations above with identical authority and validation.
@@ -528,13 +594,13 @@ A refused transition returns `STATE_CONFLICT`. Activity (create, restore, edit, 
 
 **Restore.** An authorised account holder may restore an abandoned, expired or closed basket while its unconverted content is lawfully retained: eligible lines are freshly checked and copied into a new active basket. Unresolved or accepted quantities are not copied. With a current basket already present, restore returns `STATE_CONFLICT` with its ID. A guest whose proof expired or was revoked cannot recover history; a new guest starts empty. Erased data is never recreated.
 
-**Lines.** Quantities are positive exact decimals honouring source units, increments and limits; zero is not removal. Lines with identical seller, product, variant, offer, options, unit and preferences merge only by an explicit `targetLineId`; an equivalent add without one returns `STATE_CONFLICT` with `alternatives`. Different options or fulfilment stay separate. `selected` defaults to `true`; unselected lines serve as save-for-later. Removed lines never reappear through late callbacks. Empty baskets remain usable. Line reference and options are fixed for a line version. No substitution or silent change of variant, quantity or terms occurs.
+**Lines.** Quantities are positive exact decimals honouring source units, increments and limits; zero is not removal. Lines with identical seller, product, variant, offer, options, unit and preferences merge only by an explicit `targetLineId`; an equivalent add without one returns `STATE_CONFLICT` with `alternatives`. Different options or fulfilment stay separate. `selected` defaults to `true`; unselected lines serve as save-for-later. Removed lines never reappear through late callbacks. Empty baskets remain usable. Line reference and options are fixed for a line version. No substitution or silent change of variant, quantity or terms occurs. Exceeding a source or basket quantity limit is `INVALID_QUANTITY`; exceeding the line, seller or active-basket limit is `CAPACITY_EXCEEDED`; issuing or using a guest proof where guests are disabled is `ACCESS_DENIED`.
 
 **Facts and amounts.** New references require current Product (and, in a marketplace, listing) evidence; stored intent survives later outages and withdrawals and is flagged. Amounts appear only as Pricing supplies them, per seller and currency; no mixed-currency sum; unknown is not zero. Availability is never a reservation. A change invalidates affected quotes and confirmations. A rejected promotion code is not stored or logged.
 
 **Claim and merge.** Signing in never merges. `previewClaim` needs the guest proof and a freshly authenticated account, in the same installation, tenant, channel and seller scope. With no account basket the guest basket becomes the account's. Otherwise the holder keeps the account basket (guest closed), replaces editable account lines, or merges, choosing explicitly for every quantity or variant conflict; quantities are never summed silently. `confirmClaim` pins both revisions and the preview's policy and expiry, requires acknowledgement of refused lines, then commits the merge, closes the guest basket and revokes the proof in one transaction. Pending or unknown checkout lines, cross-scope transfer or changed revisions refuse (`CLAIM_CONFLICT`). The preview is single use.
 
-**Checkout preparation and conversion.** Only selected, current, eligible lines are prepared; refused lines are reported and do not block other sellers. A preparation pins basket revision, line IDs and versions and source references. A line version has at most one unresolved preparation. The host submits the pinned intent to Checkout and routes back only authenticated, verified receipts; browser callbacks are never truth. `releasePreparation` requires proven absence or no dispatch; expiry alone releases nothing. `recordConversion` validates scope, mappings, monotonic source revision and quantities; conflicting or impossible outcomes are quarantined (`CONVERSION_CONFLICT`) and reconciled. Accepted quantity is subtracted once from exactly the pinned intent; a partial acceptance leaves an editable remainder; rejected or cancelled lines return to editable only on terminal evidence of no commitment. Unknown stays unknown. Receipts report each line independently; all other batch writes are all-or-none. Reconciliation never submits an order.
+**Checkout preparation and conversion.** Only selected, current, eligible lines are prepared; refused lines are reported and do not block other sellers. A preparation pins basket revision, line IDs and versions and source references. A line version has at most one unresolved preparation. The host submits the pinned intent to Checkout and routes back only authenticated, verified receipts; browser callbacks are never truth. `releasePreparation` requires proven absence or no dispatch; expiry alone releases nothing. `recordConversion` validates scope, mappings, monotonic source revision and quantities; conflicting or impossible outcomes are quarantined (`CONVERSION_CONFLICT`) and reconciled. Accepted quantity is subtracted once from exactly the pinned intent; a partial acceptance leaves an editable remainder; rejected or cancelled lines return to editable only on terminal evidence of no commitment. Unknown stays unknown. `acceptedQuantity` is required for `accepted` and `partially-accepted`; a line returns to editable only when `terminalWithoutCommitment` is `true`. The same source result with different content is `CONVERSION_CONFLICT`. An unattached preparation past `expiresAt` must not be submitted, and keeps its lines protected until released on proof. Receipts report each line independently; all other batch writes are all-or-none. Reconciliation never submits an order.
 
 **Disposition.** Past expiry or closure, recoverable unconverted content is kept up to `closedRetentionDays`, then minimised or deleted unless held or unresolved. Export and erasure return scoped receipts that distinguish backup expiry and other owners' duties. After a restore from backup, access stays restricted until dispositions, revoked proofs and checkout outcomes are reconciled.
 
@@ -591,7 +657,7 @@ Catalogue: Error Normalisation schema 1, source `shopping-basket`, revision 1; `
 
 ### Diagnostics and audit
 
-`BasketDiagnostic = { code, severity: 'info' | 'warn' | 'error' | 'fatal', at, correlationId, scope?, operation, outcome, latencyMs? }`. Codes (prefix `shopping-basket.`): `validation-rejected` (warn), `revision-conflict`, `ready`, `recovered` (info); `source-unavailable`, `policy-unavailable`, `rate-limited`, `work-delayed` (warn); `persistence-failed`, `commit-uncertain`, `conversion-conflict`, `outbox-failed`, `audit-unavailable` (error); `isolation-violation` (fatal). No payload, shopping list, proof or personal identifier. A failing sink never recurses or undoes a commit. Claim, privileged disclosure, hold or erasure override and sensitive recovery require an `accepted` or `duplicate` audit receipt before disclosure or irreversible action.
+Diagnostics are `BasketDiagnostic` values. Codes (prefix `shopping-basket.`): `validation-rejected` (warn), `revision-conflict`, `ready`, `recovered` (info); `source-unavailable`, `policy-unavailable`, `rate-limited`, `work-delayed` (warn); `persistence-failed`, `commit-uncertain`, `conversion-conflict`, `outbox-failed`, `audit-unavailable` (error); `isolation-violation` (fatal). No payload, shopping list, proof or personal identifier. A failing sink never recurses or undoes a commit. Claim, privileged disclosure, hold or erasure override and sensitive recovery require an `accepted` or `duplicate` audit receipt before disclosure or irreversible action.
 
 ## Permissions
 
@@ -615,7 +681,7 @@ Registered with Authorisation as owner `shopping-basket` through the exported `p
 | `shopping-basket:maintain` | Maintenance, source notices | medium / change | No | No | Dedicated workload |
 | `shopping-basket:relay` | Drain events | medium / view | No | No | Dedicated workload |
 
-`guestEligible` (Authentication guest sessions) is false for all. Every operation makes a live decision; decisions are not cached, and revocation or tenant suspension denies subsequent access and cancels undispatched delegated work. `getCommandOutcome` requires the original operation's permission; `getWork` requires `read` or `operate`.
+`guestEligible` (Authentication guest sessions) is false for all. Recency and assurance are judged by the access decision; Basket answers `step-up` with `AUTHENTICATION_REQUIRED`. Every operation makes a live decision; decisions are not cached, and revocation or tenant suspension denies subsequent access and cancels undispatched delegated work. `getCommandOutcome` requires the original operation's permission; `getWork` requires `read` or `operate`.
 
 ## Screens
 
@@ -694,3 +760,4 @@ These depend on other owners; Basket's behaviour above does not change while the
 | Capacity observation by selection | Booking | Mapping of offering and interval to a selection |
 | Rights, hold and retention decisions | Privacy, Legal Compliance | Binding of `PolicyPort` to their published decisions |
 | Logging intake | Logging | Binding of `DiagnosticPort` to the accepted producer operation |
+| Report source binding | Reporting | An importable report-source definition, which Basket then implements over `getReportSource` as a compatible addition |

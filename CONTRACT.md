@@ -755,9 +755,17 @@ These depend on other owners; Basket's behaviour above does not change while the
 |---|---|---|
 | Checkout lookup by preparation and correlation | Checkout | A published lookup matching `CheckoutLookupPort`; until then receipts are delivered by the consumer |
 | Intent submission and receipts | Checkout, Order | Published session, attempt and seller or line result shapes mapped to `AttachReceipt` and `ConversionReceipt` |
-| Selection validation, listing and quote interfaces | Product, Marketplace, Pricing | Published basket-facing interfaces; only identifier or unrelated facets are published today |
+| Selection validation, listing and quote interfaces | Product, Marketplace, Pricing | Pricing v1 target binding below; other source facets separately qualified |
 | Stock keyed by product and variant | Inventory | Its published availability takes stock profiles; a host or Inventory mapping is needed |
 | Capacity observation by selection | Booking | Mapping of offering and interval to a selection |
 | Rights, hold and retention decisions | Privacy, Legal Compliance | Binding of `PolicyPort` to their published decisions |
 | Logging intake | Logging | Binding of `DiagnosticPort` to the accepted producer operation |
 | Report source binding | Reporting | An importable report-source definition, which Basket then implements over `getReportSource` as a compatible addition |
+
+
+## Pricing compatibility v1 — additive target binding
+
+The authoritative source is Pricing's root CONTRACT.md (target v1); use only its public types and typed service. This section coordinates the approved owner boundary; it is not a release, implementation or change to legacy public shapes. Reference resolution, scope, purpose, actor, deadline and permission are independently qualified before every call; no browser-supplied authority. No consumer price calculation, storage access, synchronous reverse dependency or speculative fallback. Unknown effect reconciles by the original operation identity and stable key; new keys must not be used to hide uncertainty.
+
+
+The owner-bound adapter implements existing PricingPort using Pricing's CommercialPricingFacetV1, not a new browser route. Resolve seller and source offer (offer, else variant/product only if independently qualified) using source owner facts; preserve lineKey as lineId, exact unitCode/quantity, subjectId as qualified buyer or opaque consumer reference and promotionCode as one code. Partition by seller and currency, refuse ambiguous currency/offer; never combine sellers. A display calculation uses calculatePrice; an actual quote uses issueQuote with quote kind and a stable key derived from basket ID/revision, exact seller group and attempt, retained by Basket. The adapter must not create a firm hold for an ordinary preview or retain ownership of Pricing budget. For a firm result require complete priced lines, current expiry, verified quote and hold references when needed. Project only the exact Pricing-issued commercial projection: coveredLineIds from line IDs, subtotal/discounts/tax/fees/total each as AmountPart with unknown represented explicitly, kind, seller, currency, quote reference and observedAt/validUntil. No consumer rounding, inferred zero, mixed currencies, or re-summing as an independent source. If the full projection cannot be represented, return a qualified unknown/unavailable amount for that group and block preparation where required. The source port never accepts commercial commitment, reserves stock or redeems a promotion. Preserve existing PricingPort and mocked calls; production adapters must bind the canonical service and no pinned prior quote is silently substituted.

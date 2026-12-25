@@ -755,7 +755,8 @@ These depend on other owners; Basket's behaviour above does not change while the
 |---|---|---|
 | Checkout lookup by preparation and correlation | Checkout | A published lookup matching `CheckoutLookupPort`; until then receipts are delivered by the consumer |
 | Intent submission and receipts | Checkout, Order | Published session, attempt and seller or line result shapes mapped to `AttachReceipt` and `ConversionReceipt` |
-| Selection validation, listing and quote interfaces | Product, Marketplace, Pricing | Pricing v1 target binding below; other source facets separately qualified |
+| Listing and quote interfaces | Marketplace, Pricing | Pricing v1 target binding below; other source facets separately qualified |
+| Selection validation adapter | Host | Product publishes `validateSelection` (compatibility 1). Map `usable` and `reasons` to `status`, `pinned.revisionId` to `sourceRevision`, and `configurationKey`, `increment` and `maximum` from `pinned` and `descriptor`; Product states no availability |
 | Stock keyed by product and variant | Inventory | Its published availability takes stock profiles; a host or Inventory mapping is needed |
 | Capacity observation by selection | Booking | Mapping of offering and interval to a selection |
 | Rights, hold and retention decisions | Privacy, Legal Compliance | Binding of `PolicyPort` to their published decisions |
